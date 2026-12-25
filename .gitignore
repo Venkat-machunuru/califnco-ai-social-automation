@@ -1,0 +1,15 @@
+# Secrets & local runtime state (NEVER commit to Git)
+.env
+n8n_data/
+waha_sessions/
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# OS & Editor junk
+.DS_Store
+Thumbs.db
+.vscode/
+*.log

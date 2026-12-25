@@ -1,0 +1,751 @@
+{
+  "name": "Califnco Daily AI Instagram & WhatsApp Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 10,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-01-schedule-trigger",
+      "name": "Schedule Trigger (10 AM IST)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -1120,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Califnco_Daily_Posting_Queue",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "status",
+              "lookupValue": "PENDING"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "node-02-google-sheets-read",
+      "name": "Google Sheets - Read Next Pending",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -900,
+        240
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-has-pending",
+              "leftValue": "={{ $json.product_name }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-02b-if-pending",
+      "name": "Has Pending Product?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -680,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.GROQ_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  model: 'llama-3.3-70b-versatile',\n  temperature: 0.7,\n  response_format: { type: 'json_object' },\n  messages: [\n    {\n      role: 'system',\n      content: 'You are an expert social media marketing copywriter and commercial product photographer for Califnco, an Indian water purifier brand. Always respond strictly with valid JSON containing exactly three string keys: image_prompt, caption, hashtags.'\n    },\n    {\n      role: 'user',\n      content: `Create an Instagram marketing post for this product:\\nProduct Name: ${$json.product_name}\\nCategory: ${$json.category}\\nKey Features: ${$json.key_features}\\nPrice: ${$json.price_inr}\\n\\nRules:\\n1. image_prompt: Ultra-clean commercial product photography of ${$json.product_name} on a sunlit minimalist Indian kitchen countertop, studio lighting, crisp glass of pure water beside it, 4k photorealistic, no text, no watermarks.\\n2. caption: Engaging hook line + 3 concise benefit bullet points grounded ONLY in the key features above + promotional CTA mentioning ${$json.price_inr}.\\n3. hashtags: 12 targeted water-purifier and healthy-home hashtags separated by spaces (e.g. #WaterPurifier #ROPurifier #Califnco ...).`\n    }\n  ]\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-03-groq-llm",
+      "name": "Groq LLM - Caption & Image Prompt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -440,
+        160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  contents: [\n    {\n      parts: [\n        {\n          text: `Return ONLY valid JSON with keys image_prompt, caption, hashtags for this Indian water purifier product. Product: ${$('Google Sheets - Read Next Pending').first().json.product_name}. Category: ${$('Google Sheets - Read Next Pending').first().json.category}. Features: ${$('Google Sheets - Read Next Pending').first().json.key_features}. Price: ${$('Google Sheets - Read Next Pending').first().json.price_inr}. image_prompt must describe ultra-clean commercial product photography on a sunlit minimalist Indian kitchen countertop with a glass of pure water, 4k photorealistic, no text. caption must include a hook, 3 bullet benefits from features only, and CTA with price. hashtags must contain 12 space-separated relevant hashtags.`\n        }\n      ]\n    }\n  ],\n  generationConfig: {\n    responseMimeType: 'application/json',\n    temperature: 0.7\n  }\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-03b-gemini-fallback",
+      "name": "Gemini 2.5 Flash Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -440,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const product = $('Google Sheets - Read Next Pending').first().json;\nconst rawItem = $input.first().json;\n\n// Support both Groq (OpenAI-compatible) and Gemini response shapes\nlet rawText = '';\nif (rawItem?.choices?.[0]?.message?.content) {\n  rawText = rawItem.choices[0].message.content;\n} else if (rawItem?.candidates?.[0]?.content?.parts?.[0]?.text) {\n  rawText = rawItem.candidates[0].content.parts[0].text;\n} else if (typeof rawItem?.image_prompt === 'string') {\n  rawText = JSON.stringify(rawItem);\n} else {\n  throw new Error('Unexpected LLM response shape: ' + JSON.stringify(rawItem));\n}\n\n// Strip accidental markdown ```json ... ``` fences before parsing\nconst cleaned = rawText\n  .replace(/^```json\\s*/i, '')\n  .replace(/^```\\s*/i, '')\n  .replace(/```$/i, '')\n  .trim();\n\nconst parsed = JSON.parse(cleaned);\nconst imagePrompt = (parsed.image_prompt || `Ultra-clean commercial product photography of ${product.product_name} on a sunlit minimalist Indian kitchen countertop, studio lighting, crisp glass of pure water beside it, 4k photorealistic, no text`).trim();\nconst caption = (parsed.caption || `${product.product_name} - Pure water for your family at ${product.price_inr}.`).trim();\nconst hashtags = (parsed.hashtags || '#WaterPurifier #ROPurifier #PureWater #HealthyHome #CleanDrinkingWater').trim();\n\nreturn [\n  {\n    json: {\n      row_id: product.row_id,\n      product_name: product.product_name,\n      category: product.category,\n      key_features: product.key_features,\n      price_inr: product.price_inr,\n      image_prompt: imagePrompt,\n      encoded_prompt: encodeURIComponent(imagePrompt),\n      caption,\n      hashtags,\n      full_caption: `${caption}\\n\\n${hashtags}`\n    }\n  }\n];"
+      },
+      "id": "node-03c-parse-ai-json",
+      "name": "Parse & Validate AI JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -180,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.HF_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inputs: $json.image_prompt }) }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "node-04-hf-flux",
+      "name": "AI Image Gen (HF FLUX.1-schnell)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        160
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "=https://image.pollinations.ai/prompt/{{ $('Parse & Validate AI JSON').first().json.encoded_prompt }}?width=1024&height=1024&nologo=true",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          },
+          "timeout": 60000
+        }
+      },
+      "id": "node-04b-pollinations-fallback",
+      "name": "Pollinations.ai Image Fallback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        60,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.cloudinary.com/v1_1/{{ $env.CLOUDINARY_CLOUD_NAME }}/image/upload",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "parameterType": "formData",
+              "name": "upload_preset",
+              "value": "={{ $env.CLOUDINARY_UPLOAD_PRESET }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "node-05-cloudinary-upload",
+      "name": "Cloudinary Upload (Public CDN)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        320,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const aiData = $('Parse & Validate AI JSON').first().json;\nconst cloudResp = $input.first().json;\n\nif (!cloudResp.secure_url) {\n  throw new Error('Cloudinary upload failed: ' + JSON.stringify(cloudResp));\n}\n\n// Inject Cloudinary JPEG + 1080x1080 square transformation so Meta Graph API never rejects WebP or aspect ratio\nconst igSafeUrl = cloudResp.secure_url.replace(\n  '/upload/',\n  '/upload/f_jpg,q_90,w_1080,h_1080,c_fill/'\n);\n\nreturn [\n  {\n    json: {\n      row_id: aiData.row_id,\n      product_name: aiData.product_name,\n      price_inr: aiData.price_inr,\n      full_caption: aiData.full_caption,\n      raw_cloudinary_url: cloudResp.secure_url,\n      ig_safe_image_url: igSafeUrl\n    }\n  }\n];"
+      },
+      "id": "node-05b-format-jpeg-url",
+      "name": "Format Instagram-Safe JPEG URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "image_url",
+              "value": "={{ $json.ig_safe_image_url }}"
+            },
+            {
+              "name": "caption",
+              "value": "={{ $json.full_caption }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $env.META_ACCESS_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-06-ig-create-container",
+      "name": "IG Create Media Container",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "id": "node-07-wait-15s",
+      "name": "Wait 15s (Meta Ingestion)",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        140
+      ],
+      "webhookId": "califnco-meta-wait-15s"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.IG_USER_ID }}/media_publish",
+        "sendBody": true,
+        "contentType": "form-urlencoded",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "creation_id",
+              "value": "={{ $json.id }}"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $env.META_ACCESS_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-08-ig-publish-post",
+      "name": "IG Publish Post",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1220,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://waha:3000/api/default/status/image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "X-Api-Key",
+              "value": "={{ $env.WAHA_API_KEY || '' }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({\n  file: {\n    mimetype: 'image/jpeg',\n    url: $json.ig_safe_image_url\n  },\n  caption: `Daily Featured Product: ${$json.product_name} @ ${$json.price_inr}!`\n}) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "node-09-waha-status",
+      "name": "WAHA WhatsApp Status (Bonus)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        980,
+        380
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combineBy": "combineByPosition",
+        "options": {}
+      },
+      "id": "node-09b-merge-branches",
+      "name": "Merge IG & WAHA Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1460,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const metaData = $('Format Instagram-Safe JPEG URL').first().json;\nconst igResp = $('IG Publish Post').first().json;\nconst waResp = $('WAHA WhatsApp Status (Bonus)').first().json;\n\nconst waSent = waResp && !waResp.error ? 'YES' : 'SKIPPED';\nconst istNow = new Intl.DateTimeFormat('sv-SE', {\n  timeZone: 'Asia/Kolkata',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hour12: false\n}).format(new Date()) + ' IST';\n\nreturn [\n  {\n    json: {\n      row_id: metaData.row_id,\n      status: 'POSTED',\n      image_url: metaData.ig_safe_image_url,\n      caption_posted: metaData.full_caption,\n      ig_post_id: igResp.id || 'UNKNOWN',\n      wa_status_sent: waSent,\n      posted_at: istNow\n    }\n  }\n];"
+      },
+      "id": "node-09c-prepare-sheet-update",
+      "name": "Prepare Sheet Audit Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_YOUR_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Califnco_Daily_Posting_Queue",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_id": "={{ $json.row_id }}",
+            "status": "={{ $json.status }}",
+            "image_url": "={{ $json.image_url }}",
+            "caption_posted": "={{ $json.caption_posted }}",
+            "ig_post_id": "={{ $json.ig_post_id }}",
+            "wa_status_sent": "={{ $json.wa_status_sent }}",
+            "posted_at": "={{ $json.posted_at }}"
+          },
+          "matchingColumns": [
+            "row_id"
+          ],
+          "schema": [
+            {
+              "id": "row_id",
+              "displayName": "row_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "image_url",
+              "displayName": "image_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "caption_posted",
+              "displayName": "caption_posted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ig_post_id",
+              "displayName": "ig_post_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "wa_status_sent",
+              "displayName": "wa_status_sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-10-google-sheets-update",
+      "name": "Google Sheets - Update Row",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1900,
+        240
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger (10 AM IST)": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Read Next Pending",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Sheets - Read Next Pending": {
+      "main": [
+        [
+          {
+            "node": "Has Pending Product?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Pending Product?": {
+      "main": [
+        [
+          {
+            "node": "Groq LLM - Caption & Image Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Groq LLM - Caption & Image Prompt": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate AI JSON",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini 2.5 Flash Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini 2.5 Flash Fallback": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate AI JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Validate AI JSON": {
+      "main": [
+        [
+          {
+            "node": "AI Image Gen (HF FLUX.1-schnell)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Image Gen (HF FLUX.1-schnell)": {
+      "main": [
+        [
+          {
+            "node": "Cloudinary Upload (Public CDN)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pollinations.ai Image Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pollinations.ai Image Fallback": {
+      "main": [
+        [
+          {
+            "node": "Cloudinary Upload (Public CDN)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cloudinary Upload (Public CDN)": {
+      "main": [
+        [
+          {
+            "node": "Format Instagram-Safe JPEG URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Instagram-Safe JPEG URL": {
+      "main": [
+        [
+          {
+            "node": "IG Create Media Container",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "WAHA WhatsApp Status (Bonus)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Create Media Container": {
+      "main": [
+        [
+          {
+            "node": "Wait 15s (Meta Ingestion)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 15s (Meta Ingestion)": {
+      "main": [
+        [
+          {
+            "node": "IG Publish Post",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IG Publish Post": {
+      "main": [
+        [
+          {
+            "node": "Merge IG & WAHA Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WAHA WhatsApp Status (Bonus)": {
+      "main": [
+        [
+          {
+            "node": "Merge IG & WAHA Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge IG & WAHA Results": {
+      "main": [
+        [
+          {
+            "node": "Prepare Sheet Audit Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sheet Audit Payload": {
+      "main": [
+        [
+          {
+            "node": "Google Sheets - Update Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "versionId": "califnco-v1-0001",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": [
+    {
+      "name": "califnco-assignment"
+    }
+  ]
+}

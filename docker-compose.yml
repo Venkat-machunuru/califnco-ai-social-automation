@@ -1,0 +1,76 @@
+# Califnco AI-Powered Social Media Marketing System
+# Docker Compose stack running n8n (workflow engine) + WAHA (WhatsApp HTTP API)
+# on a single shared bridge network so n8n reaches WAHA at http://waha:3000
+
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    container_name: califnco-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Force Indian Standard Time so Schedule Trigger timestamps match IST in the demo
+      - GENERIC_TIMEZONE=Asia/Kolkata
+      - TZ=Asia/Kolkata
+      # Required when accessing http://localhost:5678 over plain HTTP locally
+      - N8N_SECURE_COOKIE=false
+      # Prevents Windows NTFS volume mount permission warnings on ~/.n8n/config
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=false
+      # Allows n8n expressions to read API keys passed into the container via .env
+      - N8N_BLOCK_ENV_ACCESS_IN_NODE=false
+      # Pass optional API keys from .env (empty string fallback if .env is not created yet)
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - CLOUDINARY_CLOUD_NAME=${CLOUDINARY_CLOUD_NAME:-}
+      - CLOUDINARY_UPLOAD_PRESET=${CLOUDINARY_UPLOAD_PRESET:-}
+      - IG_USER_ID=${IG_USER_ID:-}
+      - META_ACCESS_TOKEN=${META_ACCESS_TOKEN:-}
+      - WAHA_API_KEY=${WAHA_API_KEY:-califnco_waha_local_key}
+    volumes:
+      # Use a Docker named volume (WSL2 ext4) so SQLite WAL never crashes on Windows NTFS mounts
+      - n8n_data:/home/node/.n8n
+    networks:
+      - califnco-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:5678/healthz || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: califnco-waha
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # WEBJS engine supports WhatsApp Status posting cleanly on the open-source Core image
+      - WHATSAPP_DEFAULT_ENGINE=WEBJS
+      - TZ=Asia/Kolkata
+      - WAHA_DASHBOARD_ENABLED=true
+      # Pin fixed WAHA API/Dashboard credentials so restarts never randomize them
+      - WAHA_API_KEY=${WAHA_API_KEY:-califnco_waha_local_key}
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-califnco123}
+      - WHATSAPP_SWAGGER_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
+      - WHATSAPP_SWAGGER_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-califnco123}
+    volumes:
+      - ./waha_sessions:/app/.sessions
+    networks:
+      - califnco-net
+
+networks:
+  califnco-net:
+    driver: bridge
+
+volumes:
+  n8n_data:
