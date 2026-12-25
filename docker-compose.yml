@@ -64,7 +64,8 @@ services:
       - WHATSAPP_SWAGGER_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
       - WHATSAPP_SWAGGER_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-califnco123}
     volumes:
-      - ./waha_sessions:/app/.sessions
+      # Use a Docker named volume (WSL2 ext4) so Chromium SingletonLock works cleanly
+      - waha_sessions:/app/.sessions
     networks:
       - califnco-net
 
@@ -74,3 +75,4 @@ networks:
 
 volumes:
   n8n_data:
+  waha_sessions:
