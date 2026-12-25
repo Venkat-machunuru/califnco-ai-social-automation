@@ -30,7 +30,7 @@ services:
       - CLOUDINARY_UPLOAD_PRESET=${CLOUDINARY_UPLOAD_PRESET:-}
       - IG_USER_ID=${IG_USER_ID:-}
       - META_ACCESS_TOKEN=${META_ACCESS_TOKEN:-}
-      - WAHA_API_KEY=${WAHA_API_KEY:-califnco_waha_local_key}
+      - WAHA_API_KEY=${WAHA_API_KEY:-}
     volumes:
       # Use a Docker named volume (WSL2 ext4) so SQLite WAL never crashes on Windows NTFS mounts
       - n8n_data:/home/node/.n8n
@@ -57,12 +57,12 @@ services:
       - WHATSAPP_DEFAULT_ENGINE=WEBJS
       - TZ=Asia/Kolkata
       - WAHA_DASHBOARD_ENABLED=true
-      # Pin fixed WAHA API/Dashboard credentials so restarts never randomize them
-      - WAHA_API_KEY=${WAHA_API_KEY:-califnco_waha_local_key}
-      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
-      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-califnco123}
-      - WHATSAPP_SWAGGER_USERNAME=${WAHA_DASHBOARD_USERNAME:-admin}
-      - WHATSAPP_SWAGGER_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-califnco123}
+      # Read WAHA API/Dashboard credentials from your local .env so restarts never randomize them
+      - WAHA_API_KEY=${WAHA_API_KEY:-}
+      - WAHA_DASHBOARD_USERNAME=${WAHA_DASHBOARD_USERNAME:-}
+      - WAHA_DASHBOARD_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-}
+      - WHATSAPP_SWAGGER_USERNAME=${WAHA_DASHBOARD_USERNAME:-}
+      - WHATSAPP_SWAGGER_PASSWORD=${WAHA_DASHBOARD_PASSWORD:-}
     volumes:
       # Use a Docker named volume (WSL2 ext4) so Chromium SingletonLock works cleanly
       - waha_sessions:/app/.sessions
